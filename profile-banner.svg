@@ -1,37 +1,82 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="248" viewBox="0 0 1000 248" role="img" aria-labelledby="title desc">
   <title id="title">Arosh Wijesinghe</title>
-  <desc id="desc">Third-year Artificial Intelligence student at the University of Moratuwa. A striped sunset rises over a neon wireframe ridge.</desc>
+  <desc id="desc">Third-year Artificial Intelligence student at the University of Moratuwa. Profile banner in the README navy, teal, and pink palette.</desc>
   <defs>
-    <linearGradient id="sky" x2="1" y2=".35" gradientUnits="objectBoundingBox">
-      <stop stop-color="#101328"/><stop offset=".54" stop-color="#20203f"/><stop offset="1" stop-color="#492651"/>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#131530"/>
+      <stop offset=".55" stop-color="#171A34"/>
+      <stop offset="1" stop-color="#1F2548"/>
     </linearGradient>
-    <linearGradient id="sun" x2="0" y2="1">
-      <stop stop-color="#ffe5ab"/><stop offset=".5" stop-color="#ffaeac"/><stop offset="1" stop-color="#fd6cae"/>
+    <radialGradient id="glowA" cx="78%" cy="42%" r="42%">
+      <stop offset="0" stop-color="#67E8D3" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#131530" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="92%" cy="78%" r="36%">
+      <stop offset="0" stop-color="#FF8BBE" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#131530" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ridge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22274C"/>
+      <stop offset="1" stop-color="#15182F"/>
     </linearGradient>
-    <clipPath id="disc"><circle cx="810" cy="117" r="84"/></clipPath>
+    <linearGradient id="arc" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#67E8D3"/>
+      <stop offset=".55" stop-color="#8AEADA"/>
+      <stop offset="1" stop-color="#FF8BBE"/>
+    </linearGradient>
     <clipPath id="frame"><rect width="1000" height="248" rx="20"/></clipPath>
-    <pattern id="stars" width="107" height="63" patternUnits="userSpaceOnUse">
-      <circle cx="82" cy="16" r="1" fill="#eadcff"/><circle cx="24" cy="48" r=".7" fill="#81dacf"/>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M28 0H0V28" fill="none" stroke="#313862" stroke-width=".6" opacity=".55"/>
     </pattern>
   </defs>
+
   <g clip-path="url(#frame)">
     <rect width="1000" height="248" fill="url(#sky)"/>
-    <rect x="530" width="470" height="205" fill="url(#stars)" opacity=".7"/>
-    <g clip-path="url(#disc)" fill="url(#sun)">
-      <path d="M720 32h180v80H720z M720 115h180v9H720z M720 128h180v8H720z M720 141h180v7H720z M720 155h180v6H720z M720 169h180v5H720z M720 183h180v4H720z M720 197h180v3H720z"/>
+    <rect width="1000" height="248" fill="url(#glowA)"/>
+    <rect width="1000" height="248" fill="url(#glowB)"/>
+    <rect x="520" width="480" height="248" fill="url(#grid)" opacity=".45"/>
+
+    <!-- Soft terrain plane -->
+    <path d="M520 248V168l48-18 62 26 74-34 58 22 70-28 58 18 70-30 40 16v108z" fill="url(#ridge)" opacity=".95"/>
+    <path d="M520 168l48-18 62 26 74-34 58 22 70-28 58 18 70-30 40 16" fill="none" stroke="#67E8D3" stroke-opacity=".55" stroke-width="1.4"/>
+    <path d="M560 248V188l40-12 52 18 58-24 46 14 54-18 48 12 52-20 50 14v84z" fill="#131530" opacity=".55"/>
+
+    <!-- Constellation / signal graph -->
+    <g fill="none" stroke-linecap="round">
+      <path d="M690 78l52 24 46-30 58 18" stroke="#67E8D3" stroke-opacity=".55" stroke-width="1.2"/>
+      <path d="M742 102l28 46 64-10 36 34" stroke="#FF8BBE" stroke-opacity=".45" stroke-width="1.1"/>
+      <path d="M788 72l44 48 62 8" stroke="#FFD499" stroke-opacity=".4" stroke-width="1"/>
+      <path d="M836 120l-18 52 70 18" stroke="#67E8D3" stroke-opacity=".35" stroke-width="1"/>
+      <circle cx="690" cy="78" r="22" stroke="url(#arc)" stroke-opacity=".55" stroke-width="1.2"/>
+      <circle cx="690" cy="78" r="38" stroke="#67E8D3" stroke-opacity=".2" stroke-width="1"/>
+      <circle cx="836" cy="120" r="28" stroke="#FF8BBE" stroke-opacity=".28" stroke-width="1"/>
     </g>
-    <path d="m570 248 112-61 40 11 55-41 33 18 49-31 36 23 57-62 48 19v124z" fill="#2a2044" stroke="#d67cac"/>
-    <path d="m401 248 143-43 46 8 83-57 76 30 38-12 60 32 68-64 85 37v69z" fill="#161c38" stroke="#71cabf" stroke-width="1.6"/>
-    <g fill="none" stroke="#417878" opacity=".75">
-      <path d="m673 156-52 67-26 25m78-92 4 44 53 48m19-62 23 62m75-42-23 42m91-106-16 54 46 52"/>
-      <path d="m530 220 91 3 56-23 93 22 54 13 75-39 101 11"/>
+    <g>
+      <circle cx="690" cy="78" r="4.5" fill="#67E8D3"/>
+      <circle cx="742" cy="102" r="3.5" fill="#8AEADA"/>
+      <circle cx="788" cy="72" r="4" fill="#FFD499"/>
+      <circle cx="846" cy="90" r="3.2" fill="#FF8BBE"/>
+      <circle cx="770" cy="148" r="3.4" fill="#67E8D3"/>
+      <circle cx="834" cy="138" r="3" fill="#FFCEC6"/>
+      <circle cx="906" cy="98" r="3.5" fill="#67E8D3"/>
+      <circle cx="888" cy="172" r="3.2" fill="#FF8BBE"/>
     </g>
-    <path d="M44 43h32" stroke="#67e8d3" stroke-width="4"/>
-    <g font-family="Verdana, Arial, sans-serif">
-      <text x="87" y="48" fill="#8aeada" font-size="14" letter-spacing="2">UNIVERSITY OF MORATUWA</text>
-      <text x="40" y="109" fill="#fff5f4" font-weight="700" font-size="54">Arosh</text>
-      <text x="40" y="165" fill="#fff5f4" font-weight="700" font-size="54">Wijesinghe</text>
-      <text x="44" y="210" fill="#ffcec6" font-size="19">3rd Year Artificial Intelligence Student</text>
+
+    <!-- Accent ring mark -->
+    <g transform="translate(900 56)">
+      <circle r="34" fill="none" stroke="#313862" stroke-width="8"/>
+      <circle r="34" fill="none" stroke="url(#arc)" stroke-width="2.4" stroke-dasharray="48 160" stroke-linecap="round" transform="rotate(-40)"/>
+      <circle r="18" fill="#1A1E38" stroke="#3A4268"/>
+      <circle r="5" fill="#67E8D3"/>
+    </g>
+
+    <!-- Copy -->
+    <path d="M44 42h32" stroke="#67E8D3" stroke-width="4" stroke-linecap="round"/>
+    <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, Arimo, 'Liberation Sans', sans-serif">
+      <text x="88" y="48" fill="#67E8D3" font-size="13" letter-spacing="2.4" font-weight="600">UNIVERSITY OF MORATUWA</text>
+      <text x="40" y="112" fill="#F5F7FB" font-weight="700" font-size="52">Arosh Wijesinghe</text>
+      <text x="42" y="158" fill="#FFCEC6" font-size="19">3rd Year Artificial Intelligence Student</text>
+      <text x="42" y="198" fill="#AAB4C0" font-size="15">AI / ML · NLP · Computer Vision · Intelligent systems</text>
     </g>
   </g>
 </svg>
