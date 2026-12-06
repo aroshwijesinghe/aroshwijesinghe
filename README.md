@@ -101,11 +101,8 @@ Artificial Intelligence · Machine Learning & Deep Learning · Computer Vision (
 ## GitHub activity
 
 <p align="center">
-  <img src="https://streak-stats.demolab.com/?user=aroshwijesinghe&theme=synthwave&hide_border=true&background=131530&stroke=67E8D3&ring=FF8BBE&fire=FF8BBE&currStreakLabel=67E8D3&sideLabels=67E8D3&currStreakNum=FFFFFF&sideNums=FFFFFF&dates=AAB4C0&timezone=Asia/Colombo" width="49%" alt="Streak Stats" />
-  <img src="https://github-readme-stats.vercel.app/api/top-langs?username=aroshwijesinghe&layout=compact&theme=synthwave&hide_border=true&bg_color=131530&title_color=67E8D3&text_color=FFFFFF&langs_count=10&custom_title=MOST+USED+LANGUAGES" width="46%" alt="Top Languages" />
+  <img src="github-stats.svg" width="100%" alt="GitHub stats for Arosh Wijesinghe: total contributions, current and longest streaks, commits by hour in Asia/Colombo (UTC+5:30), and top languages by repository and by commit">
 </p>
-
-<img src="https://github-readme-activity-graph.ashutosh-dwivedi0710.workers.dev/graph?username=aroshwijesinghe&bg_color=131530&color=67E8D3&line=FF8BBE&point=FFD499&area=true&area_color=FF8BBE&hide_border=true&custom_title=CONTRIBUTION%20PULSE%20%2F%2F%20LAST%2031%20DAYS" alt="Contribution Graph" />
 
 ## Snake protocol
 

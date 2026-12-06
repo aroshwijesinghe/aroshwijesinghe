@@ -1,0 +1,67 @@
+name: Generate GitHub stats
+
+# Rebuilds github-stats.svg from the GitHub API and commits it on the default
+# branch when the numbers change. The card lives next to README.md so the
+# profile can use a normal relative image path.
+#
+# snake.yml is unchanged and keeps publishing the contribution snake on the
+# `output` branch. This file is not published there: that deploy step replaces
+# the branch with its own build folder, so a second writer would race with it.
+#
+# Optional repository secret: STATS_TOKEN
+#   A personal access token used only to read the GitHub API. Leave it unset
+#   to use the built-in GITHUB_TOKEN, which counts public contributions and
+#   public repositories. Set it to include private repositories and, when
+#   "Include private contributions on my profile" is enabled, private
+#   contribution squares.
+#   Classic PAT: repo scope.
+#   Fine-grained PAT: read access to the profile and to any private
+#   repositories that should be counted.
+#   Commits are still pushed with GITHUB_TOKEN.
+
+on:
+  schedule:
+    # 00:30 UTC is 06:00 in Asia/Colombo, after the contribution day has rolled.
+    - cron: "30 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: github-stats
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check stats calculations
+        run: python scripts/generate_stats.py --self-test
+
+      - name: Generate stats card
+        env:
+          STATS_TOKEN: ${{ secrets.STATS_TOKEN }}
+          GITHUB_USERNAME: ${{ github.repository_owner }}
+        run: python scripts/generate_stats.py --output github-stats.svg
+
+      - name: Commit updated card
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add github-stats.svg
+          if git diff --staged --quiet; then
+            echo "Stats card unchanged."
+            exit 0
+          fi
+          git commit -m "chore: update GitHub stats card"
+          git push
