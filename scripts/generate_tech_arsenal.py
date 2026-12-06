@@ -13,6 +13,7 @@ Every item is taken from the README Tech arsenal tables, including Prolog.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -26,8 +27,9 @@ CHIP_H = 44
 CHIP_GAP_X = 10
 CHIP_GAP_Y = 10
 CHIP_PAD_X = 14
-ICON = 18
+ICON = 20
 ICON_GAP = 8
+ICONS_PATH = Path(__file__).resolve().parent / "tech_icons.json"
 
 NAVY = "#131530"
 TEAL = "#67E8D3"
@@ -188,140 +190,68 @@ def band_height(items: list[str], inner_width: float) -> float:
     return BAND_PAD_TOP + len(rows) * CHIP_H + (len(rows) - 1) * CHIP_GAP_Y + BAND_PAD_BOTTOM
 
 
-def icon_mark(name: str, x: float, y: float, color: str) -> str:
-    """Simple geometric marks that read at chip size. No external assets."""
-    cx, cy, s = x + ICON / 2, y + ICON / 2, ICON
-    key = name.lower()
-    line = (
-        f'fill="none" stroke="{color}" stroke-width="1.6" '
-        'stroke-linecap="round" stroke-linejoin="round"'
-    )
+def load_icons() -> dict:
+    if not ICONS_PATH.is_file():
+        raise SystemExit(f"Missing icon catalog: {ICONS_PATH}")
+    data = json.loads(ICONS_PATH.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not data:
+        raise SystemExit("tech_icons.json is empty or invalid")
+    return data
 
-    if key in {"c", "c++", "java", "php", "r", "javascript"}:
-        label = {"c": "C", "c++": "C+", "java": "J", "php": "P", "r": "R", "javascript": "JS"}[key]
-        size = 9 if len(label) == 1 else 7.5
-        return (
-            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{s/2 - 1:.1f}" {line}/>'
-            f'<text x="{cx:.1f}" y="{cy + 3.2:.1f}" text-anchor="middle" fill="{color}" '
-            f'font-size="{size}" font-weight="700" font-family="{FONT}">{esc(label)}</text>'
-        )
-    if key == "python":
-        return (
-            f'<path d="M{cx-5:.1f},{cy+1:.1f} v-3.5 q0-4 4-4 h4 q4 0 4 4 v3.5 '
-            f'h-3.2 v-2.4 q0-1.4-1.4-1.4 h-2.8 q-1.4 0-1.4 1.4 z" fill="{color}" opacity="0.9"/>'
-            f'<path d="M{cx+5:.1f},{cy-1:.1f} v3.5 q0 4-4 4 h-4 q-4 0-4-4 v-3.5 '
-            f'h3.2 v2.4 q0 1.4 1.4 1.4 h2.8 q1.4 0 1.4-1.4 z" fill="{color}" opacity="0.55"/>'
-        )
-    if key == "dart":
-        return (
-            f'<path d="M{cx-6:.1f},{cy:.1f} l6-6 6 6-6 6 z" fill="{color}" fill-opacity="0.18" '
-            f'stroke="{color}" stroke-width="1.6" stroke-linejoin="round"/>'
-        )
-    if key == "mysql":
-        return (
-            f'<ellipse cx="{cx:.1f}" cy="{cy-3:.1f}" rx="6" ry="2.4" {line}/>'
-            f'<path d="M{cx-6:.1f},{cy-3:.1f} v6 q0 2.4 6 2.4 q6 0 6-2.4 v-6" {line}/>'
-        )
-    if key == "prolog":
-        return (
-            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="6.5" {line}/>'
-            f'<path d="M{cx-3:.1f},{cy+1:.1f} h6 M{cx:.1f},{cy-3.5:.1f} v7" {line}/>'
-        )
-    if key == "tensorflow":
-        return f'<path d="M{cx:.1f},{cy-7:.1f} v14 M{cx:.1f},{cy-2:.1f} l-5 4 M{cx:.1f},{cy-2:.1f} l5 4" {line}/>'
-    if key == "scikit-learn":
-        return (
-            f'<circle cx="{cx-3.5:.1f}" cy="{cy-2:.1f}" r="2.2" fill="{color}"/>'
-            f'<circle cx="{cx+3.5:.1f}" cy="{cy-3:.1f}" r="2.2" fill="{color}" opacity="0.7"/>'
-            f'<circle cx="{cx:.1f}" cy="{cy+4:.1f}" r="2.2" fill="{color}" opacity="0.45"/>'
-            f'<path d="M{cx-3.5:.1f},{cy-2:.1f} L{cx+3.5:.1f},{cy-3:.1f} L{cx:.1f},{cy+4:.1f} Z" {line}/>'
-        )
-    if key == "pandas":
-        return (
-            f'<rect x="{cx-6:.1f}" y="{cy-6:.1f}" width="4.5" height="12" rx="1.2" fill="{color}" opacity="0.85"/>'
-            f'<rect x="{cx+1.5:.1f}" y="{cy-6:.1f}" width="4.5" height="12" rx="1.2" fill="{color}" opacity="0.45"/>'
-        )
-    if key == "numpy":
-        return f'<path d="M{cx-6:.1f},{cy+6:.1f} V{cy-6:.1f} L{cx+6:.1f},{cy+6:.1f} V{cy-6:.1f}" {line}/>'
-    if key == "react":
-        return (
-            f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="7.5" ry="3.2" {line} transform="rotate(0 {cx:.1f} {cy:.1f})"/>'
-            f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="7.5" ry="3.2" {line} transform="rotate(60 {cx:.1f} {cy:.1f})"/>'
-            f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="7.5" ry="3.2" {line} transform="rotate(120 {cx:.1f} {cy:.1f})"/>'
-            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="1.6" fill="{color}"/>'
-        )
-    if key == "next.js":
-        return (
-            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="7" {line}/>'
-            f'<path d="M{cx-2.5:.1f},{cy+4:.1f} V{cy-4:.1f} L{cx+3.5:.1f},{cy+4:.1f} V{cy-4:.1f}" {line}/>'
-        )
-    if key == "node.js":
-        return f'<path d="M{cx:.1f},{cy-7:.1f} l6.2 3.5 v7 L{cx:.1f},{cy+7:.1f} l-6.2-3.5 v-7 z" {line}/>'
-    if key == "mongodb":
-        return f'<path d="M{cx:.1f},{cy-7:.1f} c4 3 5 7 0 14 c-5-7-4-11 0-14 z" fill="{color}" opacity="0.85"/>'
-    if key == "docker":
-        return (
-            f'<path d="M{cx-7:.1f},{cy+1:.1f} h14 q2 0 2 3 h-18 q0-3 2-3 z" fill="{color}" opacity="0.8"/>'
-            f'<rect x="{cx-5:.1f}" y="{cy-5:.1f}" width="3.2" height="3.2" fill="{color}"/>'
-            f'<rect x="{cx-1:.1f}" y="{cy-5:.1f}" width="3.2" height="3.2" fill="{color}" opacity="0.7"/>'
-            f'<rect x="{cx+3:.1f}" y="{cy-5:.1f}" width="3.2" height="3.2" fill="{color}" opacity="0.45"/>'
-        )
-    if key == "html5":
-        return f'<path d="M{cx-6:.1f},{cy-7:.1f} h12 l-1.2 14 L{cx:.1f},{cy+7:.1f} l-4.8-2.2 z" {line}/>'
-    if key == "css3":
-        return f'<path d="M{cx-6:.1f},{cy-7:.1f} h12 l-1.2 14 L{cx:.1f},{cy+7:.1f} l-4.8-2.2 z" {line}/>'
-    if key == "fastapi":
-        return (
-            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="7" {line}/>'
-            f'<path d="M{cx-1:.1f},{cy-4:.1f} l4 4-4 4" {line}/>'
-        )
-    if key == "arduino":
-        return (
-            f'<rect x="{cx-8:.1f}" y="{cy-4:.1f}" width="16" height="8" rx="4" {line}/>'
-            f'<circle cx="{cx-3:.1f}" cy="{cy:.1f}" r="1.4" fill="{color}"/>'
-            f'<circle cx="{cx+3:.1f}" cy="{cy:.1f}" r="1.4" fill="{color}" opacity="0.6"/>'
-        )
-    if key in {"visual studio", "vs code", "pycharm"}:
-        return (
-            f'<path d="M{cx-6:.1f},{cy-6:.1f} L{cx+6:.1f},{cy:.1f} L{cx-6:.1f},{cy+6:.1f} Z" '
-            f'fill="{color}" fill-opacity="0.2" stroke="{color}" stroke-width="1.6" stroke-linejoin="round"/>'
-        )
-    if key == "powershell":
-        return (
-            f'<rect x="{cx-7:.1f}" y="{cy-5.5:.1f}" width="14" height="11" rx="2" {line}/>'
-            f'<path d="M{cx-3:.1f},{cy-2:.1f} l3 2.5-3 2.5 M{cx+1:.1f},{cy+3:.1f} h3.5" {line}/>'
-        )
-    if key == "ubuntu":
-        return (
-            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="6.5" {line}/>'
-            f'<circle cx="{cx:.1f}" cy="{cy-4:.1f}" r="1.5" fill="{color}"/>'
-            f'<circle cx="{cx-3.6:.1f}" cy="{cy+2.4:.1f}" r="1.5" fill="{color}" opacity="0.7"/>'
-            f'<circle cx="{cx+3.6:.1f}" cy="{cy+2.4:.1f}" r="1.5" fill="{color}" opacity="0.45"/>'
-        )
-    if key == "postman":
-        return (
-            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="7" {line}/>'
-            f'<path d="M{cx-2:.1f},{cy+1:.1f} L{cx+5:.1f},{cy-4:.1f} L{cx+1:.1f},{cy+4:.1f} Z" fill="{color}"/>'
-        )
-    if key == "git":
-        return (
-            f'<path d="M{cx-6:.1f},{cy:.1f} l6-6 6 6-6 6 z" {line}/>'
-            f'<circle cx="{cx-2:.1f}" cy="{cy+1:.1f}" r="1.4" fill="{color}"/>'
-            f'<circle cx="{cx+2.5:.1f}" cy="{cy-2:.1f}" r="1.4" fill="{color}"/>'
-        )
-    if key == "github":
-        return (
-            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="7" fill="{color}" opacity="0.9"/>'
-            f'<path d="M{cx-3:.1f},{cy+5:.1f} v-2 q0-2 2-2 h2 q2 0 2 2 v2" fill="{NAVY}"/>'
-        )
-    if key == "claude ai":
-        return (
-            f'<path d="M{cx:.1f},{cy-7:.1f} l6.5 12 h-13 z" fill="{color}" fill-opacity="0.2" '
-            f'stroke="{color}" stroke-width="1.6" stroke-linejoin="round"/>'
-        )
-    if key == "cursor":
-        return f'<path d="M{cx-5:.1f},{cy-6:.1f} L{cx+6:.1f},{cy:.1f} L{cx-5:.1f},{cy+6:.1f} L{cx-2:.1f},{cy:.1f} Z" fill="{color}"/>'
-    return f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="6.5" {line}/>'
+
+ICONS = load_icons()
+
+
+def parse_hex(value: str) -> tuple[int, int, int] | None:
+    text = value.strip().lstrip("#")
+    if len(text) == 3:
+        text = "".join(ch * 2 for ch in text)
+    if len(text) != 6:
+        return None
+    try:
+        return int(text[0:2], 16), int(text[2:4], 16), int(text[4:6], 16)
+    except ValueError:
+        return None
+
+
+def luminance(value: str) -> float:
+    rgb = parse_hex(value)
+    if rgb is None:
+        return 1.0
+    red, green, blue = [channel / 255.0 for channel in rgb]
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def readable_fill(fill: str | None, brand: str) -> str:
+    """Keep brand colors when they read on navy chips; lift near-black marks to white."""
+    if not fill:
+        fill = brand
+    lowered = fill.strip().lower()
+    if lowered in {"#fff", "#ffffff", "white"}:
+        return WHITE
+    if luminance(fill) < 0.18:
+        return WHITE if luminance(brand) < 0.18 else brand
+    return fill
+
+
+def icon_mark(name: str, x: float, y: float, _accent: str) -> str:
+    """Official brand mark as inline paths (Simple Icons CC0 or Devicon MIT)."""
+    meta = ICONS.get(name)
+    if meta is None:
+        raise SystemExit(f"No official logo embedded for {name!r}")
+    min_x, min_y, view_w, view_h = (float(part) for part in meta["viewBox"].split())
+    pad = 1.0
+    target = ICON - 2 * pad
+    scale = min(target / view_w, target / view_h)
+    tx = x + pad + (target - view_w * scale) / 2 - min_x * scale
+    ty = y + pad + (target - view_h * scale) / 2 - min_y * scale
+    brand = meta["hex"]
+    parts = [f'<g transform="translate({tx:.2f} {ty:.2f}) scale({scale:.5f})">']
+    for path in meta["paths"]:
+        fill = readable_fill(path.get("fill"), brand)
+        parts.append(f'<path d="{path["d"]}" fill="{fill}"/>')
+    parts.append("</g>")
+    return "".join(parts)
 
 
 def text(
@@ -422,6 +352,13 @@ def verify_inventory() -> None:
         raise SystemExit("duplicate tech names in inventory")
     if "Prolog" not in flat:
         raise SystemExit("Prolog is in the README and must be included")
+    missing_icons = [name for name in flat if name not in ICONS]
+    if missing_icons:
+        raise SystemExit(f"missing official logos for: {missing_icons}")
+    for name in flat:
+        paths = ICONS[name].get("paths") or []
+        if not paths or not all(path.get("d") for path in paths):
+            raise SystemExit(f"logo for {name!r} has no embeddable paths")
 
 
 def build() -> str:
