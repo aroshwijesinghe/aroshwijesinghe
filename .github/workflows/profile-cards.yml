@@ -1,18 +1,14 @@
-name: Generate GitHub stats
+name: Generate profile cards
 
-# Rebuilds github-stats.svg from the GitHub API and commits it on the default
-# branch when the numbers change. The card lives next to README.md so the
-# profile can use a normal relative image path.
+# Rebuilds the profile README SVG cards from GitHub data and commits them on
+# the default branch when anything changed:
+#   - github-stats.svg              (GraphQL + REST)
+#   - contribution-landscape.svg    (GraphQL last-year calendar → 3D bars)
+#   - github-achievements.svg       (public achievements page → base64 badges)
 #
-# Data sources: GraphQL (api.github.com/graphql) for contributions / commits /
-# languages, plus REST (api.github.com) for rate-limit probes. The workflow
-# always passes secrets.GITHUB_TOKEN; optional repository secret STATS_TOKEN
-# (a PAT) is preferred when set so private contributions and private repos
-# can be counted.
-#
-# snake.yml publishes the contribution snake on the `output` branch. This
-# workflow never writes there. Snake ignores pushes that only touch
-# github-stats.svg so the bot commit here cannot loop or race snake.yml.
+# One workflow / one commit keeps the generators from looping on each other.
+# Path-filtered pushes only re-run when generator or workflow files change;
+# the bot commit touches only the SVG outputs, so it cannot re-trigger.
 
 on:
   schedule:
@@ -21,31 +17,29 @@ on:
     # Backup in case GitHub delays or skips the morning cron.
     - cron: "30 12 * * *"
   workflow_dispatch:
-  # Let generator/workflow updates regenerate the card. The bot commit only
-  # touches github-stats.svg, so this cannot loop on its own push.
   push:
     branches: [main]
     paths:
       - "scripts/generate_stats.py"
-      - ".github/workflows/stats.yml"
+      - "scripts/generate_contribution_landscape.py"
+      - "scripts/generate_achievements.py"
+      - ".github/workflows/profile-cards.yml"
 
 permissions:
   contents: write
 
 concurrency:
-  group: github-stats
-  # Never cancel a running generation; the backup cron should wait its turn.
+  group: profile-cards
   cancel-in-progress: false
 
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          # Need history depth for a reliable rebase if main moved.
           fetch-depth: 0
 
       - name: Setup Python
@@ -58,35 +52,45 @@ jobs:
 
       - name: Generate stats card
         env:
-          # Prefer an optional PAT when present; otherwise use the workflow token.
           STATS_TOKEN: ${{ secrets.STATS_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USERNAME: ${{ github.repository_owner }}
         run: python scripts/generate_stats.py --output github-stats.svg
 
-      - name: Commit updated card
+      - name: Generate contribution landscape
+        env:
+          STATS_TOKEN: ${{ secrets.STATS_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_USERNAME: ${{ github.repository_owner }}
+        run: python scripts/generate_contribution_landscape.py --output contribution-landscape.svg
+
+      - name: Generate achievements card
+        env:
+          GITHUB_USERNAME: ${{ github.repository_owner }}
+        run: python scripts/generate_achievements.py --output github-achievements.svg --fail-soft
+
+      - name: Commit updated cards
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add github-stats.svg
+          git add github-stats.svg contribution-landscape.svg github-achievements.svg
           if git diff --staged --quiet; then
-            echo "Stats card unchanged."
+            echo "Profile cards unchanged."
             exit 0
           fi
-          git commit -m "chore: update GitHub stats card"
+          git commit -m "chore: update profile cards"
 
-          # Avoid racing other main pushes (including snake-triggering commits).
           for attempt in 1 2 3 4 5; do
             git pull --rebase origin "${GITHUB_REF_NAME}"
             if git push origin "HEAD:${GITHUB_REF_NAME}"; then
-              echo "Pushed updated github-stats.svg."
+              echo "Pushed updated profile cards."
               exit 0
             fi
             echo "Push attempt ${attempt} failed; retrying..."
             sleep $((attempt * 5))
           done
-          echo "Failed to push github-stats.svg after retries." >&2
+          echo "Failed to push profile cards after retries." >&2
           exit 1
