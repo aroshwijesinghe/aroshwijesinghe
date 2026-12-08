@@ -21,6 +21,13 @@ on:
     # Backup in case GitHub delays or skips the morning cron.
     - cron: "30 12 * * *"
   workflow_dispatch:
+  # Let generator/workflow updates regenerate the card. The bot commit only
+  # touches github-stats.svg, so this cannot loop on its own push.
+  push:
+    branches: [main]
+    paths:
+      - "scripts/generate_stats.py"
+      - ".github/workflows/stats.yml"
 
 permissions:
   contents: write
