@@ -28,15 +28,15 @@ Artificial Intelligence · Machine Learning & Deep Learning · Computer Vision (
   <img src="github-stats.svg" width="100%" alt="GitHub stats for Arosh Wijesinghe: total contributions, current and longest streaks, commits by hour in Asia/Colombo (UTC+5:30), and top languages by repository and by commit">
 </p>
 
-## Snake protocol
+<p align="center">
+  <img src="contribution-landscape.svg" width="100%" alt="Contribution landscape: 3D view of the last year of GitHub contributions">
+</p>
 
-<div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/aroshwijesinghe/aroshwijesinghe/output/github-contribution-grid-snake-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/aroshwijesinghe/aroshwijesinghe/output/github-contribution-grid-snake.svg">
-    <img alt="github contribution grid snake animation" src="https://raw.githubusercontent.com/aroshwijesinghe/aroshwijesinghe/output/github-contribution-grid-snake-dark.svg">
-  </picture>
-</div>
+## GitHub achievements
+
+<p align="center">
+  <img src="github-achievements.svg" width="100%" alt="GitHub achievements earned by Arosh Wijesinghe">
+</p>
 
 ## Contact
 
