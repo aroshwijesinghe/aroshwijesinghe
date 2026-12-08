@@ -2,7 +2,8 @@
 """Generate a GitHub stats dashboard SVG for the profile README.
 
 The card is static SVG because GitHub README pages cannot run JavaScript.
-Data comes from the GitHub GraphQL API:
+Data comes from GitHub's official GraphQL API (api.github.com/graphql),
+with REST probes against api.github.com for auth and rate-limit checks:
 
 - Total contributions and streaks use the contribution calendar, walked
   year by year from account creation. A day counts when GitHub recorded at
@@ -47,11 +48,18 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-API_URL = "https://api.github.com/graphql"
+GRAPHQL_URL = "https://api.github.com/graphql"
+REST_URL = "https://api.github.com"
 USER_AGENT = "aroshwijesinghe-stats-card"
 COLOMBO = ZoneInfo("Asia/Colombo")
 PAGE_SIZE = 100
 MAX_COMMITS_PER_REPO = 20000
+MAX_ATTEMPTS = 8
+RETRYABLE_HTTP = {408, 425, 429, 500, 502, 503, 504}
+
+
+class GitHubError(RuntimeError):
+    """Raised when the GitHub API cannot complete a request after retries."""
 
 TITLE = "GitHub stats"
 SUBTITLE = "Arosh Wijesinghe · AI / ML"
@@ -91,66 +99,144 @@ class GitHub:
     def __init__(self, token: str) -> None:
         self.token = token
         self.remaining: int | None = None
+        self.rest_remaining: int | None = None
+
+    def _headers(self, *, content_type: str | None = None) -> dict[str, str]:
+        headers = {
+            "Authorization": f"Bearer {self.token}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": USER_AGENT,
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+        if content_type:
+            headers["Content-Type"] = content_type
+        return headers
+
+    def rest_get(self, path: str, label: str = "rest") -> dict | list:
+        """GET against api.github.com with retries for transient failures."""
+        url = path if path.startswith("http") else f"{REST_URL}{path}"
+        last_error = "unknown error"
+        for attempt in range(MAX_ATTEMPTS):
+            request = urllib.request.Request(url, headers=self._headers(), method="GET")
+            try:
+                with urllib.request.urlopen(request, timeout=60) as response:
+                    raw = response.read().decode()
+                    self._note_rate(response.headers, kind="REST")
+                return json.loads(raw)
+            except urllib.error.HTTPError as error:
+                detail = error.read().decode(errors="replace")
+                last_error = f"HTTP {error.code} during {label}: {detail[:300]}"
+                if error.code in RETRYABLE_HTTP or (
+                    error.code == 403 and "rate limit" in detail.lower()
+                ):
+                    self._sleep_for_limit(error.headers, attempt, label)
+                    continue
+                raise GitHubError(last_error) from error
+            except urllib.error.URLError as error:
+                last_error = f"network error during {label}: {error}"
+                wait = min(2**attempt, 30)
+                print(f"{label}: {last_error}; retrying in {wait}s", file=sys.stderr)
+                time.sleep(wait)
+        raise GitHubError(f"GitHub REST API failed after retries ({last_error})")
 
     def query(self, document: str, variables: dict | None = None, label: str = "query") -> dict:
         payload = json.dumps({"query": document, "variables": variables or {}}).encode()
         last_error = "unknown error"
-        for attempt in range(6):
+        for attempt in range(MAX_ATTEMPTS):
             request = urllib.request.Request(
-                API_URL,
+                GRAPHQL_URL,
                 data=payload,
-                headers={
-                    "Authorization": f"Bearer {self.token}",
-                    "Content-Type": "application/json",
-                    "Accept": "application/vnd.github+json",
-                    "User-Agent": USER_AGENT,
-                },
+                headers=self._headers(content_type="application/json"),
                 method="POST",
             )
             try:
-                with urllib.request.urlopen(request, timeout=60) as response:
+                with urllib.request.urlopen(request, timeout=90) as response:
                     raw = response.read().decode()
-                    self._note_rate(response.headers)
+                    self._note_rate(response.headers, kind="GraphQL")
                 body = json.loads(raw)
             except urllib.error.HTTPError as error:
                 detail = error.read().decode(errors="replace")
                 last_error = f"HTTP {error.code} during {label}: {detail[:300]}"
-                if error.code in (403, 429, 502, 503) or "rate limit" in detail.lower():
+                if error.code in RETRYABLE_HTTP or (
+                    error.code == 403 and "rate limit" in detail.lower()
+                ):
                     self._sleep_for_limit(error.headers, attempt, label)
                     continue
-                raise SystemExit(last_error) from error
+                raise GitHubError(last_error) from error
             except urllib.error.URLError as error:
                 last_error = f"network error during {label}: {error}"
-                time.sleep(min(2 ** attempt, 30))
+                wait = min(2**attempt, 30)
+                print(f"{label}: {last_error}; retrying in {wait}s", file=sys.stderr)
+                time.sleep(wait)
                 continue
 
             errors = body.get("errors") or []
             messages = "; ".join(item.get("message", "") for item in errors)
             if errors and body.get("data") is None:
                 last_error = f"{label}: {messages}"
-                if "rate limit" in messages.lower() or "timeout" in messages.lower():
+                lowered = messages.lower()
+                if "rate limit" in lowered or "timeout" in lowered or "something went wrong" in lowered:
                     self._sleep_for_limit(None, attempt, label)
                     continue
-                raise SystemExit(last_error)
+                raise GitHubError(last_error)
             if errors:
                 print(f"warning: {label}: {messages}", file=sys.stderr)
-            return body["data"]
-        raise SystemExit(f"GitHub API failed after retries ({last_error})")
+            data = body.get("data")
+            if data is None:
+                last_error = f"{label}: empty GraphQL data"
+                self._sleep_for_limit(None, attempt, label)
+                continue
+            return data
+        raise GitHubError(f"GitHub GraphQL API failed after retries ({last_error})")
 
-    def _note_rate(self, headers) -> None:
+    def probe(self) -> None:
+        """Confirm the token via REST and log both REST and GraphQL budgets."""
+        print("Probing GitHub REST api.github.com/rate_limit", file=sys.stderr)
+        payload = self.rest_get("/rate_limit", label="rate_limit")
+        resources = payload.get("resources") or {}
+        core = resources.get("core") or {}
+        graphql = resources.get("graphql") or {}
+        if "remaining" in core:
+            self.rest_remaining = int(core["remaining"])
+        if "remaining" in graphql:
+            self.remaining = int(graphql["remaining"])
+        print(
+            "Rate limits — REST core "
+            f"{core.get('remaining', '?')}/{core.get('limit', '?')}, "
+            f"GraphQL {graphql.get('remaining', '?')}/{graphql.get('limit', '?')}",
+            file=sys.stderr,
+        )
+        # Actions GITHUB_TOKEN is an installation token; /user often returns 403.
+        print("Probing authenticated identity via REST api.github.com/user", file=sys.stderr)
+        try:
+            identity = self.rest_get("/user", label="user")
+            login = identity.get("login") or "(unknown)"
+            print(f"Authenticated as {login}", file=sys.stderr)
+        except GitHubError as error:
+            print(
+                f"REST /user unavailable ({error}); continuing with installation/workflow token",
+                file=sys.stderr,
+            )
+
+    def _note_rate(self, headers, *, kind: str) -> None:
         remaining = headers.get("x-ratelimit-remaining")
-        if remaining is not None and str(remaining).isdigit():
-            self.remaining = int(remaining)
-            if self.remaining < 40:
-                reset = headers.get("x-ratelimit-reset")
-                wait = 2
-                if reset is not None and str(reset).isdigit():
-                    wait = max(2, int(reset) - int(time.time()) + 1)
-                print(
-                    f"GraphQL rate limit low ({self.remaining} left); sleeping {wait}s",
-                    file=sys.stderr,
-                )
-                time.sleep(min(wait, 120))
+        if remaining is None or not str(remaining).isdigit():
+            return
+        value = int(remaining)
+        if kind == "REST":
+            self.rest_remaining = value
+        else:
+            self.remaining = value
+        if value < 40:
+            reset = headers.get("x-ratelimit-reset")
+            wait = 2
+            if reset is not None and str(reset).isdigit():
+                wait = max(2, int(reset) - int(time.time()) + 1)
+            print(
+                f"{kind} rate limit low ({value} left); sleeping {wait}s",
+                file=sys.stderr,
+            )
+            time.sleep(min(wait, 120))
 
     def _sleep_for_limit(self, headers, attempt: int, label: str) -> None:
         retry_after = None
@@ -159,8 +245,8 @@ class GitHub:
         if retry_after is not None and str(retry_after).isdigit():
             wait = int(retry_after) + 1
         else:
-            wait = min(2 ** attempt * 5, 90)
-        print(f"{label}: rate limited, sleeping {wait}s", file=sys.stderr)
+            wait = min(2**attempt * 5, 90)
+        print(f"{label}: transient/rate-limit response, sleeping {wait}s", file=sys.stderr)
         time.sleep(wait)
 
 
@@ -542,10 +628,11 @@ def color_map(by_repo: list[tuple[str, int]], by_commit: list[tuple[str, int]]) 
 def build_dashboard(token: str, login: str) -> Dashboard:
     gh = GitHub(token)
     print(f"Fetching GitHub data for {login}", file=sys.stderr)
+    gh.probe()
     user_data = gh.query(USER_QUERY, {"login": login}, label="user")
     user = user_data.get("user")
     if not user:
-        raise SystemExit(f"GitHub user {login!r} was not found.")
+        raise GitHubError(f"GitHub user {login!r} was not found.")
 
     today = datetime.now(COLOMBO).date()
     created = datetime.fromisoformat(user["createdAt"].replace("Z", "+00:00"))
@@ -553,13 +640,25 @@ def build_dashboard(token: str, login: str) -> Dashboard:
     if not years:
         years = list(range(created.astimezone(COLOMBO).year, today.year + 1))
     print(f"Account created {created.date().isoformat()}; years {sorted(years)}", file=sys.stderr)
+    print(f"Contribution calendar as of {today.isoformat()} (Asia/Colombo)", file=sys.stderr)
 
     counts = fetch_calendar(gh, login, years, today)
     streaks = compute_streaks(counts, today)
+    print(
+        f"Streaks — current {streaks.current_days}d, longest {streaks.longest_days}d, "
+        f"total contributions {streaks.total}",
+        file=sys.stderr,
+    )
 
+    print("Listing owned repositories, forks, and contributed repositories", file=sys.stderr)
     owned = paginate_repos(gh, login, fork=False)
     forks = paginate_repos(gh, login, fork=True)
     contributed = paginate_contributed(gh, login)
+    print(
+        f"Repository inventory — owned {len(owned)}, forks {len(forks)}, "
+        f"contributed {len(contributed)}",
+        file=sys.stderr,
+    )
 
     selected: dict[str, dict] = {}
     for node in owned:
@@ -611,12 +710,27 @@ def build_dashboard(token: str, login: str) -> Dashboard:
     commit_weights: dict[str, float] = defaultdict(float)
     commits = 0
     unlabeled = 0
+    skipped_repos = 0
     author_id = user["id"]
-    for name_with_owner in sorted(selected):
+    ordered = sorted(selected)
+    for index, name_with_owner in enumerate(ordered, start=1):
         repo = selected[name_with_owner]
         dates: list[str] = []
         if repo["has_branch"]:
-            dates = fetch_authored_dates(gh, name_with_owner, author_id)
+            print(f"[{index}/{len(ordered)}] {name_with_owner}", file=sys.stderr)
+            try:
+                dates = fetch_authored_dates(gh, name_with_owner, author_id)
+            except GitHubError as error:
+                skipped_repos += 1
+                print(f"warning: skipping {name_with_owner}: {error}", file=sys.stderr)
+                dates = []
+            except Exception as error:  # noqa: BLE001 - one bad repo must not fail the card
+                skipped_repos += 1
+                print(
+                    f"warning: skipping {name_with_owner}: unexpected {error}",
+                    file=sys.stderr,
+                )
+                dates = []
         for timestamp in dates:
             hours[colombo_hour(timestamp)] += 1
         count = len(dates)
@@ -639,8 +753,12 @@ def build_dashboard(token: str, login: str) -> Dashboard:
             "and were left out of the commit-weighted chart",
             file=sys.stderr,
         )
+    if skipped_repos:
+        print(f"  skipped repositories after errors: {skipped_repos}", file=sys.stderr)
     if gh.remaining is not None:
         print(f"GraphQL rate limit remaining: {gh.remaining}", file=sys.stderr)
+    if gh.rest_remaining is not None:
+        print(f"REST rate limit remaining: {gh.rest_remaining}", file=sys.stderr)
 
     return Dashboard(
         total=streaks.total,
@@ -1243,7 +1361,10 @@ def load_token() -> str:
         if value:
             print(f"Using {key} for the GitHub API", file=sys.stderr)
             return value
-    raise SystemExit("No GitHub token found. Set STATS_TOKEN, GH_TOKEN, or GITHUB_TOKEN.")
+    raise SystemExit(
+        "No GitHub token found. Set STATS_TOKEN (optional PAT) or pass "
+        "GITHUB_TOKEN from the Actions workflow (secrets.GITHUB_TOKEN)."
+    )
 
 
 def resolve_username(argument: str | None) -> str:
@@ -1441,12 +1562,18 @@ def main(argv: list[str] | None = None) -> int:
         print("self-test ok")
         return 0
 
-    if args.from_json:
-        dashboard = dashboard_from_json(args.from_json)
-    else:
-        dashboard = build_dashboard(load_token(), resolve_username(args.username))
-        if args.dump_json:
-            write_atomic(args.dump_json, json.dumps(dashboard_to_json(dashboard), indent=2) + "\n")
+    try:
+        if args.from_json:
+            dashboard = dashboard_from_json(args.from_json)
+        else:
+            dashboard = build_dashboard(load_token(), resolve_username(args.username))
+            if args.dump_json:
+                write_atomic(
+                    args.dump_json,
+                    json.dumps(dashboard_to_json(dashboard), indent=2) + "\n",
+                )
+    except GitHubError as error:
+        raise SystemExit(str(error)) from error
 
     if len(dashboard.hours) != 24:
         raise SystemExit("Hour histogram must contain 24 buckets.")

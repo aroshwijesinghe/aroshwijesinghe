@@ -4,21 +4,30 @@ on:
   schedule:
     # Run every 12 hours
     - cron: "0 */12 * * *"
-  
+
   # Allow running manually
   workflow_dispatch:
-  
-  # Run on every push to the main branch
+
+  # Run on pushes to main, but ignore the stats-card bot commit so the two
+  # workflows cannot loop or thrash each other on every daily stats update.
   push:
     branches:
-    - main
+      - main
+    paths-ignore:
+      - "github-stats.svg"
+      - ".github/workflows/stats.yml"
+
+concurrency:
+  group: github-snake
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v3
-      
+      - uses: actions/checkout@v5
+
       - name: Generate the snake files in './dist/'
         uses: Platane/snk@v3
         id: snake-gif
@@ -30,7 +39,7 @@ jobs:
             dist/github-contribution-grid-snake.gif?color_snake=orange&color_dots=#bfd6f6,#8dbdff,#64a1f4,#4b91f1,#3c7dd9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          
+
       - name: Push the new files to the output branch
         uses: crazy-max/ghaction-github-pages@v3.1.0
         with:
