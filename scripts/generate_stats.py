@@ -255,7 +255,6 @@ query($login: String!) {
   user(login: $login) {
     id
     createdAt
-    contributionsCollection { contributionYears }
   }
 }
 """
@@ -448,7 +447,7 @@ def calendar_windows(year: int, now: datetime) -> list[tuple[datetime, datetime]
 
 def fetch_calendar(gh: GitHub, login: str, years: list[int], today: date) -> dict[date, int]:
     counts: dict[date, int] = {}
-    now = datetime.now(timezone.utc)
+    now = min(datetime.now(timezone.utc), datetime(today.year, today.month, today.day, 23, 59, 59, tzinfo=timezone.utc))
     for year in sorted(set(years)):
         year_total = 0
         for start, end in calendar_windows(year, now):
@@ -466,7 +465,7 @@ def fetch_calendar(gh: GitHub, login: str, years: list[int], today: date) -> dic
             for week in calendar["weeks"]:
                 for day in week["contributionDays"]:
                     counted = date.fromisoformat(day["date"])
-                    if counted <= today:
+                    if start.date() <= counted <= min(today, end.date()):
                         counts[counted] = int(day["contributionCount"])
             year_total += int(calendar["totalContributions"])
         print(f"  {year}: {year_total} contributions", file=sys.stderr)
@@ -625,7 +624,7 @@ def color_map(by_repo: list[tuple[str, int]], by_commit: list[tuple[str, int]]) 
     return colors
 
 
-def build_dashboard(token: str, login: str) -> Dashboard:
+def build_dashboard(token: str, login: str, recent=None) -> Dashboard:
     gh = GitHub(token)
     print(f"Fetching GitHub data for {login}", file=sys.stderr)
     gh.probe()
@@ -636,13 +635,14 @@ def build_dashboard(token: str, login: str) -> Dashboard:
 
     today = datetime.now(COLOMBO).date()
     created = datetime.fromisoformat(user["createdAt"].replace("Z", "+00:00"))
-    years = list(user["contributionsCollection"]["contributionYears"] or [])
-    if not years:
-        years = list(range(created.astimezone(COLOMBO).year, today.year + 1))
-    print(f"Account created {created.date().isoformat()}; years {sorted(years)}", file=sys.stderr)
-    print(f"Contribution calendar as of {today.isoformat()} (Asia/Colombo)", file=sys.stderr)
-
-    counts = fetch_calendar(gh, login, years, today)
+    if recent is None:
+        from generate_contribution_landscape import fetch_landscape
+        recent = fetch_landscape(token, login)
+    # Use GitHub's profile calendar for both cards. Only query older history.
+    cutoff = recent.start - timedelta(days=1)
+    years = list(range(created.year, cutoff.year + 1)) if created.date() <= cutoff else []
+    counts = fetch_calendar(gh, login, years, cutoff)
+    counts.update({cell.day: cell.count for cell in recent.days if cell.day <= today})
     streaks = compute_streaks(counts, today)
     print(
         f"Streaks — current {streaks.current_days}d, longest {streaks.longest_days}d, "
@@ -1169,7 +1169,7 @@ def render(dashboard: Dashboard) -> str:
         f'<rect x="{margin}" y="{tile_y}" width="{side_w}" height="{tile_h}" rx="16" '
         f'fill="url(#stats-tile)" stroke="{TILE_STROKE}"/>'
     )
-    parts.append(text(margin + 20, tile_y + 38, "Total contributions", 13, MUTED))
+    parts.append(text(margin + 20, tile_y + 38, "Lifetime contributions", 13, MUTED))
     total_label = fmt_int(dashboard.total)
     total_size = fit_size(total_label, side_w - 40, 48, 28, bold=True)
     parts.append(text(margin + 20, tile_y + 108, total_label, total_size, WHITE, 700))
@@ -1552,6 +1552,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate the GitHub stats dashboard SVG.")
     parser.add_argument("--username", help="GitHub login. Defaults to GITHUB_USERNAME, the repo owner, or aroshwijesinghe.")
     parser.add_argument("--output", default="github-stats.svg", help="Where to write the SVG.")
+    parser.add_argument("--landscape-output", help="Render the matching last-year calendar too.")
     parser.add_argument("--self-test", action="store_true", help="Run calculation checks and exit.")
     parser.add_argument("--dump-json", help="Write the fetched dashboard data as JSON.")
     parser.add_argument("--from-json", help="Render from a previous JSON dump instead of calling the API.")
@@ -1566,7 +1567,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.from_json:
             dashboard = dashboard_from_json(args.from_json)
         else:
-            dashboard = build_dashboard(load_token(), resolve_username(args.username))
+            import generate_contribution_landscape as landscape
+            token, login = load_token(), resolve_username(args.username)
+            recent = landscape.fetch_landscape(token, login)
+            dashboard = build_dashboard(token, login, recent)
+            if args.landscape_output:
+                write_atomic(args.landscape_output, landscape.render(recent))
             if args.dump_json:
                 write_atomic(
                     args.dump_json,

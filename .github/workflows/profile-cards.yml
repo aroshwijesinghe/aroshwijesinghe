@@ -12,15 +12,15 @@ name: Generate profile cards
 
 on:
   schedule:
-    # 00:30 UTC is 06:00 in Asia/Colombo, after the contribution day has rolled.
-    - cron: "30 0 * * *"
-    # Backup in case GitHub delays or skips the morning cron.
-    - cron: "30 12 * * *"
+    # Hourly, away from the top-of-hour rush.
+    - cron: "17 1-23 * * *"
+    - cron: "17 0 * * *"
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - "scripts/generate_stats.py"
+      - "scripts/test_profile_cards.py"
       - "scripts/generate_contribution_landscape.py"
       - "scripts/generate_achievements.py"
       - ".github/workflows/profile-cards.yml"
@@ -48,23 +48,19 @@ jobs:
           python-version: "3.12"
 
       - name: Check stats calculations
-        run: python scripts/generate_stats.py --self-test
+        run: |
+          python scripts/generate_stats.py --self-test
+          python scripts/test_profile_cards.py
 
-      - name: Generate stats card
+      - name: Refresh stats and landscape from one calendar
         env:
           STATS_TOKEN: ${{ secrets.STATS_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USERNAME: ${{ github.repository_owner }}
-        run: python scripts/generate_stats.py --output github-stats.svg
-
-      - name: Generate contribution landscape
-        env:
-          STATS_TOKEN: ${{ secrets.STATS_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_USERNAME: ${{ github.repository_owner }}
-        run: python scripts/generate_contribution_landscape.py --output contribution-landscape.svg
+        run: python scripts/generate_stats.py --output github-stats.svg --landscape-output contribution-landscape.svg
 
       - name: Generate achievements card
+        if: github.event_name != 'schedule' || startsWith(github.event.schedule, '17 0 ')
         env:
           GITHUB_USERNAME: ${{ github.repository_owner }}
         run: python scripts/generate_achievements.py --output github-achievements.svg --fail-soft

@@ -16,14 +16,12 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 GRAPHQL_URL = "https://api.github.com/graphql"
 REST_URL = "https://api.github.com"
 USER_AGENT = "aroshwijesinghe-contribution-landscape"
-COLOMBO = ZoneInfo("Asia/Colombo")
 MAX_ATTEMPTS = 8
 RETRYABLE_HTTP = {408, 425, 429, 500, 502, 503, 504}
 
@@ -207,7 +205,7 @@ def fetch_landscape(token: str, login: str) -> Landscape:
     tallest_day: date | None = None
     tallest_count = 0
     for week_index, week in enumerate(weeks):
-        for day_index, node in enumerate(week.get("contributionDays") or []):
+        for node in week.get("contributionDays") or []:
             counted = date.fromisoformat(node["date"])
             count = int(node.get("contributionCount") or 0)
             level_name = (node.get("contributionLevel") or "NONE").upper()
@@ -220,18 +218,20 @@ def fetch_landscape(token: str, login: str) -> Landscape:
                     count=count,
                     level=level if count > 0 else 0,
                     week_index=week_index,
-                    day_index=day_index,
+                    day_index=(counted.weekday() + 1) % 7,
                 )
             )
             if count > tallest_count:
                 tallest_count = count
                 tallest_day = counted
-    if not days:
-        today = datetime.now(COLOMBO).date()
-        return Landscape(days=[], total=0, start=today, end=today, tallest_day=None, tallest_count=0)
+    if not days or any((b.day - a.day).days != 1 for a, b in zip(days, days[1:])):
+        raise GitHubError("Missing or discontinuous GitHub contribution calendar")
+    total = sum(cell.count for cell in days)
+    if total != int(calendar["totalContributions"]):
+        raise GitHubError("GitHub calendar total disagrees with its daily counts")
     return Landscape(
         days=days,
-        total=int(calendar.get("totalContributions") or sum(cell.count for cell in days)),
+        total=total,
         start=days[0].day,
         end=days[-1].day,
         tallest_day=tallest_day,
