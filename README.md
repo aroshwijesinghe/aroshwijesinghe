@@ -25,7 +25,7 @@ Artificial Intelligence · Machine Learning & Deep Learning · Computer Vision (
 ## GitHub activity
 
 <p align="center">
-  <img src="github-stats.svg" width="100%" alt="GitHub stats for Arosh Wijesinghe: total contributions, current and longest streaks, commits by hour in Asia/Colombo (UTC+5:30), and top languages by repository and by commit">
+  <img src="github-stats.svg" width="100%" alt="GitHub stats for Arosh Wijesinghe: total contributions, commits by hour in Asia/Colombo (UTC+5:30), and top languages by repository and by commit">
 </p>
 
 <p align="center">
