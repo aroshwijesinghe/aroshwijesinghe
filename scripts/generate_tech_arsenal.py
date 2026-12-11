@@ -64,7 +64,19 @@ SECTIONS: list[dict] = [
     },
     {
         "title": "AI & ML",
-        "items": ["TensorFlow", "Scikit-Learn", "Pandas", "Numpy"],
+        "items": [
+            "TensorFlow",
+            "PyTorch",
+            "Scikit-Learn",
+            "Hugging Face",
+            "spaCy",
+            "CatBoost",
+            "LightGBM",
+            "XGBoost",
+            "OpenCV",
+            "Pandas",
+            "Numpy",
+        ],
     },
     {
         "title": "Frameworks & technologies",
@@ -110,7 +122,19 @@ EXPECTED = {
         "MySQL",
         "Prolog",
     ],
-    "AI & ML": ["TensorFlow", "Scikit-Learn", "Pandas", "Numpy"],
+    "AI & ML": [
+        "TensorFlow",
+        "PyTorch",
+        "Scikit-Learn",
+        "Hugging Face",
+        "spaCy",
+        "CatBoost",
+        "LightGBM",
+        "XGBoost",
+        "OpenCV",
+        "Pandas",
+        "Numpy",
+    ],
     "Frameworks & technologies": [
         "React",
         "Next.js",
@@ -249,7 +273,9 @@ def icon_mark(name: str, x: float, y: float, _accent: str) -> str:
     parts = [f'<g transform="translate({tx:.2f} {ty:.2f}) scale({scale:.5f})">']
     for path in meta["paths"]:
         fill = readable_fill(path.get("fill"), brand)
-        parts.append(f'<path d="{path["d"]}" fill="{fill}"/>')
+        rule = path.get("fillRule") or path.get("fill-rule")
+        rule_attr = f' fill-rule="{rule}"' if rule else ""
+        parts.append(f'<path d="{path["d"]}" fill="{fill}"{rule_attr}/>')
     parts.append("</g>")
     return "".join(parts)
 
