@@ -994,20 +994,6 @@ def arc_path(cx: float, cy: float, radius: float, start: float, end: float) -> s
 
 def describe(dashboard: Dashboard) -> str:
     parts = [f"{TITLE} for Arosh Wijesinghe.", f"Total contributions {dashboard.total:,}."]
-    if dashboard.current_days and dashboard.current_start and dashboard.current_end:
-        parts.append(
-            "Current streak "
-            f"{dashboard.current_days} {day_word(dashboard.current_days)}, "
-            f"{fmt_span(dashboard.current_start, dashboard.current_end, dashboard.today)}."
-        )
-    else:
-        parts.append("No active streak.")
-    if dashboard.longest_days and dashboard.longest_start and dashboard.longest_end:
-        parts.append(
-            "Longest streak "
-            f"{dashboard.longest_days} {day_word(dashboard.longest_days)}, "
-            f"{fmt_span(dashboard.longest_start, dashboard.longest_end, dashboard.today)}."
-        )
     if dashboard.commits:
         peak_hour = max(range(24), key=lambda hour: dashboard.hours[hour])
         parts.append(
@@ -1104,9 +1090,7 @@ def render(dashboard: Dashboard) -> str:
     gap = 14
     inner = width - margin * 2
     tile_y = 100
-    tile_h = 170
-    side_w = 276
-    center_w = inner - side_w * 2 - gap * 2
+    tile_h = 124
     chart_y = tile_y + tile_h + gap
     chart_h = 236
     panel_y = chart_y + chart_h + gap
@@ -1164,98 +1148,18 @@ def render(dashboard: Dashboard) -> str:
         text(42, 80, SUBTITLE, 14, MUTED),
     ]
 
-    # Total contributions
+    # Lifetime contributions: one full-width panel, with no streak cards.
     parts.append(
-        f'<rect x="{margin}" y="{tile_y}" width="{side_w}" height="{tile_h}" rx="16" '
+        f'<rect x="{margin}" y="{tile_y}" width="{inner}" height="{tile_h}" rx="16" '
         f'fill="url(#stats-tile)" stroke="{TILE_STROKE}"/>'
     )
-    parts.append(text(margin + 20, tile_y + 38, "Lifetime contributions", 13, MUTED))
+    parts.append(text(margin + 20, tile_y + 34, "Lifetime contributions", 13, MUTED))
     total_label = fmt_int(dashboard.total)
-    total_size = fit_size(total_label, side_w - 40, 48, 28, bold=True)
-    parts.append(text(margin + 20, tile_y + 108, total_label, total_size, WHITE, 700))
-    if dashboard.total_start:
-        parts.append(
-            text(margin + 20, tile_y + 142, f"{fmt_date(dashboard.total_start, True)} to present", 13, TEAL)
-        )
-    else:
-        parts.append(text(margin + 20, tile_y + 142, "No contributions yet", 13, MUTED))
-
-    # Current streak
-    center_x = margin + side_w + gap
-    parts.append(
-        f'<rect x="{num(center_x)}" y="{tile_y}" width="{num(center_w)}" height="{tile_h}" rx="16" '
-        f'fill="url(#stats-tile-hot)" stroke="url(#stats-accent)" stroke-width="1.5"/>'
-    )
-    ring_r = 46
-    ring_sw = 11
-    ring_cx = center_x + 24 + ring_r
-    ring_cy = tile_y + tile_h / 2 + 2
-    parts.append(
-        f'<circle cx="{num(ring_cx)}" cy="{num(ring_cy)}" r="{ring_r + 16}" fill="{TEAL}" fill-opacity="0.05"/>'
-    )
-    parts.append(
-        f'<circle cx="{num(ring_cx)}" cy="{num(ring_cy)}" r="{ring_r}" fill="none" '
-        f'stroke="#2C3358" stroke-width="{ring_sw}"/>'
-    )
-    fraction = 0.0
-    if dashboard.current_days > 0 and dashboard.longest_days > 0:
-        fraction = min(1.0, dashboard.current_days / dashboard.longest_days)
-        visual = 1.0 if fraction >= 0.999 else max(fraction, 0.045)
-        if visual >= 0.999:
-            parts.append(
-                f'<circle cx="{num(ring_cx)}" cy="{num(ring_cy)}" r="{ring_r}" fill="none" '
-                f'stroke="url(#stats-ring)" stroke-width="{ring_sw}"/>'
-            )
-            dot_angle = 0.0
-        else:
-            path = arc_path(ring_cx, ring_cy, ring_r, 0, 360 * visual)
-            parts.append(
-                path.replace(
-                    'fill="none"/>',
-                    'fill="none" stroke="url(#stats-ring)" '
-                    f'stroke-width="{ring_sw}" stroke-linecap="round"/>',
-                )
-            )
-            dot_angle = 360 * visual
-        dot_x, dot_y = polar(ring_cx, ring_cy, ring_r, dot_angle)
-        parts.append(f'<circle cx="{dot_x:.2f}" cy="{dot_y:.2f}" r="8" fill="{TEAL}" fill-opacity="0.35"/>')
-        parts.append(f'<circle cx="{dot_x:.2f}" cy="{dot_y:.2f}" r="4.2" fill="{WHITE}"/>')
-
-    ring_digits = str(dashboard.current_days)
-    ring_size = 30 if len(ring_digits) <= 2 else 24 if len(ring_digits) == 3 else 18
-    parts.append(text(ring_cx, ring_cy + 1, ring_digits, ring_size, WHITE, 700, anchor="middle"))
-    parts.append(text(ring_cx, ring_cy + 18, day_word(dashboard.current_days), 11, MUTED, anchor="middle"))
-
-    info_x = ring_cx + ring_r + 22
-    info_w = center_x + center_w - 16 - info_x
-    if dashboard.current_days and dashboard.current_start and dashboard.current_end:
-        span = fmt_span(dashboard.current_start, dashboard.current_end, dashboard.today)
-        note = streak_note(dashboard.current_days, dashboard.longest_days)
-        parts.append(text(info_x, ring_cy - 16, "Current streak", fit_size("Current streak", info_w, 16, 13, True), WHITE, 700))
-        parts.append(text(info_x, ring_cy + 6, span, fit_size(span, info_w, 13, 11), TEAL))
-        parts.append(text(info_x, ring_cy + 26, note, fit_size(note, info_w, 12, 10), MUTED))
-    else:
-        parts.append(text(info_x, ring_cy - 6, "Current streak", 16, WHITE, 700))
-        parts.append(text(info_x, ring_cy + 16, "No active streak", 12, MUTED))
-
-    # Longest streak
-    right_x = center_x + center_w + gap
-    parts.append(
-        f'<rect x="{num(right_x)}" y="{tile_y}" width="{side_w}" height="{tile_h}" rx="16" '
-        f'fill="url(#stats-tile)" stroke="{TILE_STROKE}"/>'
-    )
-    parts.append(text(right_x + 20, tile_y + 38, "Longest streak", 13, MUTED))
-    longest_label = fmt_int(dashboard.longest_days)
-    longest_unit = day_word(dashboard.longest_days)
-    longest_size = fit_size(f"{longest_label} {longest_unit}", side_w - 48, 48, 28, bold=True)
-    longest_w = estimate_width(longest_label, longest_size, bold=True)
-    parts.append(text(right_x + 20, tile_y + 108, longest_label, longest_size, WHITE, 700))
-    parts.append(text(right_x + 20 + longest_w + 10, tile_y + 104, longest_unit, 16, MUTED))
-    if dashboard.longest_days and dashboard.longest_start and dashboard.longest_end:
-        span = fmt_span(dashboard.longest_start, dashboard.longest_end, dashboard.today)
-        parts.append(text(right_x + 20, tile_y + 142, span, fit_size(span, side_w - 40, 13, 11), TEAL))
-    else:
-        parts.append(text(right_x + 20, tile_y + 142, "No streak yet", 13, MUTED))
+    total_size = fit_size(total_label, inner / 2 - 40, 48, 28, bold=True)
+    parts.append(text(margin + 20, tile_y + 88, total_label, total_size, WHITE, 700))
+    date_label = f"{fmt_date(dashboard.total_start, True)} to present" if dashboard.total_start else "No contributions yet"
+    parts.append(text(margin + inner - 20, tile_y + 88, date_label, 13,
+                      TEAL if dashboard.total_start else MUTED, anchor="end"))
 
     # Commits by hour
     parts.append(
