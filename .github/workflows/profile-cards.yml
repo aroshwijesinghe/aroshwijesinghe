@@ -54,8 +54,14 @@ jobs:
 
       - name: Refresh stats and landscape from one calendar
         env:
+          # Optional PAT for the profile owner. Actions GITHUB_TOKEN cannot see
+          # every private contribution, so last-year and lifetime totals stay
+          # low until this secret is set. Classic PAT: read:user + repo.
+          # Fine-grained PAT: all repositories, Contents/Metadata/Issues/Pull
+          # requests read. Leave unset to fall back to GITHUB_TOKEN.
           STATS_TOKEN: ${{ secrets.STATS_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.STATS_TOKEN || github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
           GITHUB_USERNAME: ${{ github.repository_owner }}
         run: python scripts/generate_stats.py --output github-stats.svg --landscape-output contribution-landscape.svg
 

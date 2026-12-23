@@ -100,6 +100,7 @@ class GitHub:
         self.token = token
         self.remaining: int | None = None
         self.rest_remaining: int | None = None
+        self.viewer_login: str | None = None
 
     def _headers(self, *, content_type: str | None = None) -> dict[str, str]:
         headers = {
@@ -211,12 +212,21 @@ class GitHub:
         try:
             identity = self.rest_get("/user", label="user")
             login = identity.get("login") or "(unknown)"
+            self.viewer_login = login if login != "(unknown)" else None
             print(f"Authenticated as {login}", file=sys.stderr)
         except GitHubError as error:
             print(
                 f"REST /user unavailable ({error}); continuing with installation/workflow token",
                 file=sys.stderr,
             )
+            try:
+                viewer = self.query("query { viewer { login } }", label="viewer")
+                login = ((viewer or {}).get("viewer") or {}).get("login") or ""
+                self.viewer_login = login or None
+                if login:
+                    print(f"GraphQL viewer is {login}", file=sys.stderr)
+            except GitHubError as viewer_error:
+                print(f"GraphQL viewer unavailable ({viewer_error})", file=sys.stderr)
 
     def _note_rate(self, headers, *, kind: str) -> None:
         remaining = headers.get("x-ratelimit-remaining")
@@ -263,6 +273,22 @@ CALENDAR_QUERY = """
 query($login: String!, $from: DateTime!, $to: DateTime!) {
   user(login: $login) {
     contributionsCollection(from: $from, to: $to) {
+      restrictedContributionsCount
+      contributionCalendar {
+        totalContributions
+        weeks { contributionDays { date contributionCount } }
+      }
+    }
+  }
+}
+"""
+
+VIEWER_CALENDAR_QUERY = """
+query($from: DateTime!, $to: DateTime!) {
+  viewer {
+    login
+    contributionsCollection(from: $from, to: $to) {
+      restrictedContributionsCount
       contributionCalendar {
         totalContributions
         weeks { contributionDays { date contributionCount } }
@@ -451,17 +477,28 @@ def fetch_calendar(gh: GitHub, login: str, years: list[int], today: date) -> dic
     for year in sorted(set(years)):
         year_total = 0
         for start, end in calendar_windows(year, now):
-            data = gh.query(
-                CALENDAR_QUERY,
-                {
-                    "login": login,
-                    "from": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    "to": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                },
-                label=f"calendar {year}",
-            )
-            user = data.get("user") or {}
-            calendar = user["contributionsCollection"]["contributionCalendar"]
+            window = {
+                "from": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "to": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            }
+            if gh.viewer_login and gh.viewer_login.lower() == login.lower():
+                data = gh.query(VIEWER_CALENDAR_QUERY, window, label=f"calendar {year}")
+                user = data.get("viewer") or {}
+            else:
+                data = gh.query(
+                    CALENDAR_QUERY,
+                    {"login": login, **window},
+                    label=f"calendar {year}",
+                )
+                user = data.get("user") or {}
+            collection = user["contributionsCollection"]
+            calendar = collection["contributionCalendar"]
+            restricted = int(collection.get("restrictedContributionsCount") or 0)
+            if restricted:
+                print(
+                    f"  {start.date()} to {end.date()}: {restricted} restricted contributions",
+                    file=sys.stderr,
+                )
             for week in calendar["weeks"]:
                 for day in week["contributionDays"]:
                     counted = date.fromisoformat(day["date"])
@@ -1260,13 +1297,14 @@ def render(dashboard: Dashboard) -> str:
 
 
 def load_token() -> str:
+    # Empty STATS_TOKEN must fall through. Actions injects "" when unset.
     for key in ("STATS_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"):
         value = os.environ.get(key, "").strip()
         if value:
             print(f"Using {key} for the GitHub API", file=sys.stderr)
             return value
     raise SystemExit(
-        "No GitHub token found. Set STATS_TOKEN (optional PAT) or pass "
+        "No GitHub token found. Set STATS_TOKEN (PAT for private contributions) or pass "
         "GITHUB_TOKEN from the Actions workflow (secrets.GITHUB_TOKEN)."
     )
 
