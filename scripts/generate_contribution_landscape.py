@@ -62,10 +62,10 @@ LEVEL_FROM_NAME = {
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
-CALENDAR_QUERY = """
-query($login: String!) {
-  user(login: $login) {
-    contributionsCollection {
+CALENDAR_FIELDS = """
+      startedAt
+      endedAt
+      restrictedContributionsCount
       contributionCalendar {
         totalContributions
         weeks {
@@ -77,9 +77,33 @@ query($login: String!) {
           }
         }
       }
-    }
-  }
+"""
+
+CALENDAR_QUERY = f"""
+query($login: String!) {{
+  user(login: $login) {{
+    contributionsCollection {{
+{CALENDAR_FIELDS}
+    }}
+  }}
+}}
+"""
+
+VIEWER_LOGIN_QUERY = """
+query {
+  viewer { login }
 }
+"""
+
+VIEWER_CALENDAR_QUERY = f"""
+query {{
+  viewer {{
+    login
+    contributionsCollection {{
+{CALENDAR_FIELDS}
+    }}
+  }}
+}}
 """
 
 
@@ -172,12 +196,61 @@ class Landscape:
 
 
 def load_token() -> str:
+    # Prefer a personal access token. Empty secrets must fall through:
+    # Actions sets STATS_TOKEN to "" when the repository secret is unset.
     for key in ("STATS_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"):
         value = os.environ.get(key, "").strip()
         if value:
             print(f"Using {key} for the GitHub API", file=sys.stderr)
             return value
-    raise SystemExit("No GitHub token found. Set STATS_TOKEN or GITHUB_TOKEN.")
+    raise SystemExit(
+        "No GitHub token found. Set STATS_TOKEN (PAT for private contributions) "
+        "or GITHUB_TOKEN."
+    )
+
+
+def authenticated_login(gh: GitHub) -> str | None:
+    """Return the token owner when GitHub identifies one.
+
+    Classic and fine-grained PATs can call viewer. Actions GITHUB_TOKEN is an
+    installation token, so viewer is the bot and must not be used as the
+    profile subject.
+    """
+    try:
+        data = gh.query(VIEWER_LOGIN_QUERY, label="viewer")
+    except GitHubError as error:
+        print(f"viewer lookup unavailable ({error}); querying user(login)", file=sys.stderr)
+        return None
+    login = ((data or {}).get("viewer") or {}).get("login") or ""
+    return login or None
+
+
+def contribution_collection(gh: GitHub, login: str) -> dict:
+    """Last-year contributionsCollection for the profile owner.
+
+    A PAT that belongs to the profile owner is queried through viewer so
+    private contributions are included when GitHub allows it. Any other
+    token, including Actions GITHUB_TOKEN, uses user(login).
+    """
+    viewer = authenticated_login(gh)
+    if viewer and viewer.lower() == login.lower():
+        print(f"Using viewer contributionsCollection for {login}", file=sys.stderr)
+        data = gh.query(VIEWER_CALENDAR_QUERY, label="calendar")
+        user = data.get("viewer")
+    else:
+        if viewer:
+            print(
+                f"Token authenticates as {viewer}; querying user({login}) contributions",
+                file=sys.stderr,
+            )
+        data = gh.query(CALENDAR_QUERY, {"login": login}, label="calendar")
+        user = data.get("user")
+    if not user:
+        raise GitHubError(f"GitHub user {login!r} was not found.")
+    collection = user.get("contributionsCollection")
+    if not collection:
+        raise GitHubError(f"GitHub did not return contributions for {login!r}.")
+    return collection
 
 
 def resolve_username(argument: str | None) -> str:
@@ -195,11 +268,9 @@ def resolve_username(argument: str | None) -> str:
 def fetch_landscape(token: str, login: str) -> Landscape:
     gh = GitHub(token)
     print(f"Fetching contribution calendar for {login}", file=sys.stderr)
-    data = gh.query(CALENDAR_QUERY, {"login": login}, label="calendar")
-    user = data.get("user")
-    if not user:
-        raise GitHubError(f"GitHub user {login!r} was not found.")
-    calendar = user["contributionsCollection"]["contributionCalendar"]
+    collection = contribution_collection(gh, login)
+    calendar = collection["contributionCalendar"]
+    restricted = int(collection.get("restrictedContributionsCount") or 0)
     weeks = calendar["weeks"] or []
     days: list[DayCell] = []
     tallest_day: date | None = None
@@ -226,9 +297,22 @@ def fetch_landscape(token: str, login: str) -> Landscape:
                 tallest_day = counted
     if not days or any((b.day - a.day).days != 1 for a, b in zip(days, days[1:])):
         raise GitHubError("Missing or discontinuous GitHub contribution calendar")
-    total = sum(cell.count for cell in days)
-    if total != int(calendar["totalContributions"]):
+    total = int(calendar["totalContributions"])
+    summed = sum(cell.count for cell in days)
+    if summed != total:
         raise GitHubError("GitHub calendar total disagrees with its daily counts")
+    print(
+        f"Last-year calendar {days[0].day} to {days[-1].day}: {total} contributions"
+        + (f" ({restricted} restricted)" if restricted else ""),
+        file=sys.stderr,
+    )
+    if restricted:
+        print(
+            "Restricted contributions are private counts GitHub included or withheld "
+            "for this token. A STATS_TOKEN PAT for the profile owner is required when "
+            "the Actions GITHUB_TOKEN calendar is lower than the profile.",
+            file=sys.stderr,
+        )
     return Landscape(
         days=days,
         total=total,
