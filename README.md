@@ -4,17 +4,17 @@
   Exploring the boundaries of AI / ML · Building intelligent systems for the future
 </p>
 
-<p align="center"><strong>Primary focus</strong> · AI / ML &emsp; <strong>Uptime</strong> · 24/7 &emsp; <strong>Location</strong> · Colombo, LK</p>
+<p align="center"><strong>Primary focus</strong> · AI / ML &emsp; <strong>Uptime</strong> · 24/7 &emsp; <strong>Location</strong> · Kandy, Sri Lanka</p>
 
 ## Current directives
 
 **Currently learning**
 
-AI/ML Engineering · Deep Learning & Computer Vision · Full-Stack Web Development · DevOps & Cloud Computing
+AI/ML Engineering · Deep Learning · Full-Stack Web Development · DevOps & Cloud Computing
 
 **Interests**
 
-Artificial Intelligence · Machine Learning & Deep Learning · Computer Vision (OpenCV) · Creative Problem Solving · UI/UX Design Thinking
+Artificial Intelligence · Machine Learning & Deep Learning · Creative Problem Solving · UI/UX Design Thinking
 
 ## Tech arsenal
 
@@ -40,7 +40,7 @@ Artificial Intelligence · Machine Learning & Deep Learning · Computer Vision (
 
 ## Contact
 
-[Email · aroshnimantha386@gmail.com](mailto:aroshnimantha386@gmail.com) &nbsp; / &nbsp; [LinkedIn · Arosh Wijesinghe](https://www.linkedin.com/in/arosh-wijesinghe-078423341/) &nbsp; / &nbsp; [Portfolio · arosh.dev](https://portfoilo-ruddy-two.vercel.app/)
+[Email · aroshnimantha386@gmail.com](mailto:aroshnimantha386@gmail.com) &nbsp; / &nbsp; [LinkedIn · Arosh Wijesinghe](https://www.linkedin.com/in/arosh-wijesinghe-078423341/) &nbsp; / &nbsp; [Portfolio](https://portfoilo-ruddy-two.vercel.app/)
 
 <div align="center">
   <a href="https://hits.sh/github.com/aroshwijesinghe/">
